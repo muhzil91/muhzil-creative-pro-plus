@@ -3,6 +3,7 @@ package com.muhzil.creativecontenpro
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import android.util.Base64
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -33,6 +34,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
@@ -46,6 +48,8 @@ private const val GEMINI_MODEL = "gemini-3.8-flash"
 private const val GEMINI_ENDPOINT =
     "https://generativelanguage.googleapis.com/v1beta/models/$GEMINI_MODEL:generateContent"
 
+private const val MAX_IMAGE_BYTES = 7 * 1024 * 1024
+
 private val httpClient = OkHttpClient.Builder()
     .connectTimeout(30, TimeUnit.SECONDS)
     .readTimeout(180, TimeUnit.SECONDS)
@@ -56,9 +60,7 @@ private val httpClient = OkHttpClient.Builder()
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent {
-            MuhzilApp()
-        }
+        setContent { MuhzilApp() }
     }
 }
 
@@ -69,11 +71,13 @@ fun MuhzilApp() {
     val scope = rememberCoroutineScope()
 
     val prefs = remember {
-        context.getSharedPreferences("muhzil_settings", Context.MODE_PRIVATE)
+        context.getSharedPreferences(
+            "muhzil_settings",
+            Context.MODE_PRIVATE
+        )
     }
 
     var productName by remember { mutableStateOf("") }
-
     var apiKey by remember {
         mutableStateOf(prefs.getString("gemini_key", "") ?: "")
     }
@@ -84,6 +88,7 @@ fun MuhzilApp() {
     var duration by remember { mutableStateOf("10 detik") }
     var ratio by remember { mutableStateOf("9:16") }
     var imageUri by remember { mutableStateOf<Uri?>(null) }
+
     var result by remember { mutableStateOf("") }
     var sections by remember {
         mutableStateOf(emptyList<Pair<String, String>>())
@@ -96,6 +101,7 @@ fun MuhzilApp() {
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
         imageUri = uri
+        errorMessage = ""
     }
 
     MaterialTheme(
@@ -131,14 +137,12 @@ fun MuhzilApp() {
                             fontSize = 27.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
-
                         Text(
                             "CREATIVE CONTEN PRO",
                             color = WhiteText,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
                         )
-
                         Text(
                             "AI Content & Prompt Generator",
                             color = MutedText,
@@ -170,11 +174,9 @@ fun MuhzilApp() {
                             prefs.edit()
                                 .putString("gemini_key", apiKey.trim())
                                 .apply()
-
                             showSettings = false
                         }
                     )
-
                     Spacer(Modifier.height(16.dp))
                 }
 
@@ -193,14 +195,9 @@ fun MuhzilApp() {
                 )
 
                 Spacer(Modifier.height(18.dp))
-
                 SectionTitle("02", "PILIH KONSEP KONTEN")
 
-                Text(
-                    "Tema visual",
-                    color = MutedText,
-                    fontSize = 13.sp
-                )
+                Text("Tema visual", color = MutedText, fontSize = 13.sp)
 
                 ChoiceDropdown(
                     selected = theme,
@@ -218,11 +215,7 @@ fun MuhzilApp() {
 
                 Spacer(Modifier.height(12.dp))
 
-                Text(
-                    "Gaya gerakan",
-                    color = MutedText,
-                    fontSize = 13.sp
-                )
+                Text("Gaya gerakan", color = MutedText, fontSize = 13.sp)
 
                 ChoiceDropdown(
                     selected = motion,
@@ -240,11 +233,7 @@ fun MuhzilApp() {
 
                 Spacer(Modifier.height(12.dp))
 
-                Text(
-                    "Durasi video",
-                    color = MutedText,
-                    fontSize = 13.sp
-                )
+                Text("Durasi video", color = MutedText, fontSize = 13.sp)
 
                 ChoiceDropdown(
                     selected = duration,
@@ -258,11 +247,7 @@ fun MuhzilApp() {
 
                 Spacer(Modifier.height(12.dp))
 
-                Text(
-                    "Rasio gambar",
-                    color = MutedText,
-                    fontSize = 13.sp
-                )
+                Text("Rasio gambar", color = MutedText, fontSize = 13.sp)
 
                 ChoiceDropdown(
                     selected = ratio,
@@ -271,11 +256,10 @@ fun MuhzilApp() {
                 )
 
                 Spacer(Modifier.height(18.dp))
-
                 SectionTitle("03", "GAMBAR REFERENSI")
 
                 Text(
-                    "Pilih gambar untuk dijadikan referensi identitas wajah dan kacamata.",
+                    "Pilih gambar untuk referensi identitas wajah dan kacamata.",
                     color = MutedText,
                     fontSize = 12.sp
                 )
@@ -287,8 +271,10 @@ fun MuhzilApp() {
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        if (imageUri == null) "Pilih gambar referensi"
-                        else "Ganti gambar referensi",
+                        if (imageUri == null)
+                            "Pilih gambar referensi"
+                        else
+                            "Ganti gambar referensi",
                         color = Gold
                     )
                 }
@@ -312,9 +298,9 @@ fun MuhzilApp() {
                 }
 
                 Text(
-                    "Catatan: gambar referensi ini digunakan saat kamu " +
-                        "mengunggahnya kembali ke Gemini untuk membuat gambar/video. " +
-                        "Aplikasi ini belum mengirim gambar tersebut ke API.",
+                    "Jika gambar dipilih, gambar tersebut akan dikirim " +
+                        "bersama prompt ke Gemini. Identitas wajah dan " +
+                        "kacamata akan dijadikan acuan.",
                     color = MutedText,
                     fontSize = 11.sp
                 )
@@ -323,51 +309,59 @@ fun MuhzilApp() {
 
                 Button(
                     onClick = {
-                        if (productName.isBlank()) {
-                            errorMessage =
-                                "Isi nama produk terlebih dahulu."
-                        } else if (apiKey.isBlank()) {
-                            errorMessage =
-                                "Masukkan API key Gemini di pengaturan."
-                            showSettings = true
-                        } else {
-                            errorMessage = ""
-                            result = ""
-                            sections = emptyList()
-                            loading = true
+                        when {
+                            productName.isBlank() -> {
+                                errorMessage =
+                                    "Isi nama produk terlebih dahulu."
+                            }
 
-                            scope.launch {
-                                try {
-                                    val prompt = buildCreativePrompt(
-                                        productName = productName.trim(),
-                                        theme = theme,
-                                        motion = motion,
-                                        duration = duration,
-                                        ratio = ratio
-                                    )
+                            apiKey.isBlank() -> {
+                                errorMessage =
+                                    "Masukkan API key Gemini di pengaturan."
+                                showSettings = true
+                            }
 
-                                    val generated = withContext(
-                                        Dispatchers.IO
-                                    ) {
-                                        generateWithGemini(
-                                            apiKey.trim(),
-                                            prompt
+                            else -> {
+                                errorMessage = ""
+                                result = ""
+                                sections = emptyList()
+                                loading = true
+
+                                scope.launch {
+                                    try {
+                                        val prompt = buildCreativePrompt(
+                                            productName = productName.trim(),
+                                            theme = theme,
+                                            motion = motion,
+                                            duration = duration,
+                                            ratio = ratio
                                         )
-                                    }
 
-                                    result = generated
-                                    sections = parseSections(generated)
+                                        val generated = withContext(
+                                            Dispatchers.IO
+                                        ) {
+                                            generateWithGemini(
+                                                context = context,
+                                                apiKey = apiKey.trim(),
+                                                prompt = prompt,
+                                                imageUri = imageUri
+                                            )
+                                        }
 
-                                    if (sections.isEmpty()) {
+                                        result = generated
+                                        sections = parseSections(generated)
+
+                                        if (sections.isEmpty()) {
+                                            errorMessage =
+                                                "Hasil diterima, tetapi format bagian belum terbaca."
+                                        }
+                                    } catch (e: Exception) {
                                         errorMessage =
-                                            "Hasil diterima, tetapi format bagian belum terbaca."
+                                            e.message
+                                                ?: "Terjadi kesalahan saat menghubungi Gemini."
+                                    } finally {
+                                        loading = false
                                     }
-                                } catch (e: Exception) {
-                                    errorMessage =
-                                        e.message
-                                            ?: "Terjadi kesalahan saat menghubungi Gemini."
-                                } finally {
-                                    loading = false
                                 }
                             }
                         }
@@ -383,20 +377,20 @@ fun MuhzilApp() {
                     shape = RoundedCornerShape(14.dp)
                 ) {
                     Text(
-                        if (loading) "SEDANG MEMBUAT PROMPT..."
-                        else "GENERATE CREATIVE CONTENT",
+                        if (loading)
+                            "SEDANG MEMBUAT PROMPT..."
+                        else
+                            "GENERATE CREATIVE CONTENT",
                         fontWeight = FontWeight.Bold
                     )
                 }
 
                 if (loading) {
                     Spacer(Modifier.height(14.dp))
-
                     LinearProgressIndicator(
                         modifier = Modifier.fillMaxWidth(),
                         color = Gold
                     )
-
                     Text(
                         "Gemini sedang mengembangkan ide dan prompt...",
                         color = MutedText,
@@ -406,7 +400,6 @@ fun MuhzilApp() {
 
                 if (errorMessage.isNotBlank()) {
                     Spacer(Modifier.height(12.dp))
-
                     Text(
                         errorMessage,
                         color = Color(0xFFFF8585),
@@ -416,7 +409,6 @@ fun MuhzilApp() {
 
                 if (result.isNotBlank()) {
                     Spacer(Modifier.height(24.dp))
-
                     SectionTitle("04", "HASIL GENERATOR")
 
                     Button(
@@ -458,9 +450,7 @@ fun MuhzilApp() {
                 }
 
                 Spacer(Modifier.height(28.dp))
-
                 HorizontalDivider(color = NavyCard)
-
                 Spacer(Modifier.height(12.dp))
 
                 Text(
@@ -469,7 +459,6 @@ fun MuhzilApp() {
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold
                 )
-
                 Text(
                     "Create ideas. Build stories. Make content.",
                     color = MutedText,
@@ -492,9 +481,7 @@ fun SectionTitle(number: String, title: String) {
             fontWeight = FontWeight.ExtraBold,
             fontSize = 18.sp
         )
-
         Spacer(Modifier.width(10.dp))
-
         Text(
             title,
             color = WhiteText,
@@ -520,11 +507,7 @@ fun ChoiceDropdown(
                 contentColor = WhiteText
             )
         ) {
-            Text(
-                selected,
-                modifier = Modifier.weight(1f)
-            )
-
+            Text(selected, modifier = Modifier.weight(1f))
             Text("⌄", color = Gold)
         }
 
@@ -537,9 +520,7 @@ fun ChoiceDropdown(
         ) {
             options.forEach { option ->
                 DropdownMenuItem(
-                    text = {
-                        Text(option, color = WhiteText)
-                    },
+                    text = { Text(option, color = WhiteText) },
                     onClick = {
                         onSelected(option)
                         expanded = false
@@ -582,15 +563,19 @@ fun SettingsCard(
                 placeholder = { Text("Masukkan API key") },
                 singleLine = true,
                 visualTransformation =
-                    if (showApiKey) VisualTransformation.None
-                    else PasswordVisualTransformation(),
+                    if (showApiKey)
+                        VisualTransformation.None
+                    else
+                        PasswordVisualTransformation(),
                 colors = fieldColors()
             )
 
             TextButton(onClick = onToggleVisibility) {
                 Text(
-                    if (showApiKey) "Sembunyikan API key"
-                    else "Tampilkan API key",
+                    if (showApiKey)
+                        "Sembunyikan API key"
+                    else
+                        "Tampilkan API key",
                     color = Gold
                 )
             }
@@ -607,8 +592,8 @@ fun SettingsCard(
             }
 
             Text(
-                "API key disimpan secara lokal di perangkat. Jangan bagikan " +
-                    "API key kepada orang lain.",
+                "API key disimpan secara lokal di perangkat. " +
+                    "Jangan bagikan API key kepada orang lain.",
                 color = MutedText,
                 fontSize = 11.sp
             )
@@ -671,21 +656,78 @@ fun fieldColors() = OutlinedTextFieldDefaults.colors(
     cursorColor = Gold
 )
 
+/*
+ * Membaca gambar dari URI Android lalu mengubahnya menjadi Base64.
+ * Gambar dikirim menggunakan inline_data pada permintaan Gemini.
+ */
+private suspend fun readReferenceImage(
+    context: Context,
+    uri: Uri
+): Pair<String, String> = withContext(Dispatchers.IO) {
+    val mimeType = context.contentResolver.getType(uri)
+        ?: "image/jpeg"
+
+    if (!mimeType.startsWith("image/")) {
+        throw Exception("File referensi harus berupa gambar.")
+    }
+
+    val bytes = context.contentResolver
+        .openInputStream(uri)
+        ?.use { it.readBytes() }
+        ?: throw Exception("Gambar referensi tidak dapat dibaca.")
+
+    if (bytes.isEmpty()) {
+        throw Exception("Gambar referensi kosong.")
+    }
+
+    if (bytes.size > MAX_IMAGE_BYTES) {
+        throw Exception(
+            "Ukuran gambar terlalu besar. Gunakan gambar maksimal 7 MB."
+        )
+    }
+
+    val base64 = Base64.encodeToString(
+        bytes,
+        Base64.NO_WRAP
+    )
+
+    Pair(mimeType, base64)
+}
+
 private suspend fun generateWithGemini(
+    context: Context,
     apiKey: String,
-    prompt: String
-): String {
+    prompt: String,
+    imageUri: Uri?
+): String = withContext(Dispatchers.IO) {
+
+    val parts = JSONArray()
+
+    parts.put(
+        JSONObject().put("text", prompt)
+    )
+
+    if (imageUri != null) {
+        val (mimeType, base64Image) =
+            readReferenceImage(context, imageUri)
+
+        parts.put(
+            JSONObject().put(
+                "inline_data",
+                JSONObject().apply {
+                    put("mime_type", mimeType)
+                    put("data", base64Image)
+                }
+            )
+        )
+    }
+
     val requestJson = JSONObject().apply {
         put(
             "contents",
-            org.json.JSONArray().put(
+            JSONArray().put(
                 JSONObject().apply {
-                    put(
-                        "parts",
-                        org.json.JSONArray().put(
-                            JSONObject().put("text", prompt)
-                        )
-                    )
+                    put("parts", parts)
                 }
             )
         )
@@ -728,28 +770,43 @@ private suspend fun generateWithGemini(
         }
 
         val json = JSONObject(responseText)
+
         val candidates = json.optJSONArray("candidates")
-            ?: throw Exception("Gemini tidak mengembalikan hasil.")
+            ?: throw Exception(
+                "Gemini tidak mengembalikan hasil. Periksa respons API."
+            )
 
         if (candidates.length() == 0) {
-            throw Exception("Hasil Gemini kosong.")
+            val feedback = json.optJSONObject("promptFeedback")
+                ?.optString("blockReason")
+                .orEmpty()
+
+            throw Exception(
+                if (feedback.isNotBlank())
+                    "Permintaan diblokir: $feedback"
+                else
+                    "Hasil Gemini kosong."
+            )
         }
 
-        val parts = candidates
+        val content = candidates
             .getJSONObject(0)
-            .getJSONObject("content")
-            .optJSONArray("parts")
+            .optJSONObject("content")
+            ?: throw Exception("Konten hasil Gemini tidak ditemukan.")
+
+        val responseParts = content.optJSONArray("parts")
             ?: throw Exception("Bagian teks tidak ditemukan.")
 
         val output = StringBuilder()
 
-        for (i in 0 until parts.length()) {
+        for (i in 0 until responseParts.length()) {
             output.append(
-                parts.getJSONObject(i).optString("text", "")
+                responseParts.getJSONObject(i)
+                    .optString("text", "")
             )
         }
 
-        return output.toString().trim().ifBlank {
+        output.toString().trim().ifBlank {
             throw Exception("Gemini menghasilkan teks kosong.")
         }
     }
@@ -919,7 +976,8 @@ Hindari perubahan cahaya mendadak, bayangan yang tidak masuk akal,
 dan latar yang berubah tanpa transisi.
 
 J. REFERENCE IMAGE IDENTITY CONTROL
-Jika pengguna menggunakan gambar referensi:
+Jika pengguna menyertakan gambar referensi:
+- Amati gambar referensi yang benar-benar dikirim.
 - Pertahankan identitas wajah orang dalam gambar.
 - Pertahankan ciri wajah dan bentuk wajah.
 - Pertahankan kacamata yang dikenakan, termasuk bentuk dan karakteristiknya.
@@ -928,6 +986,8 @@ Jika pengguna menggunakan gambar referensi:
 - Pakaian harus disesuaikan dengan tema dan boleh diganti sepenuhnya.
 - Pose, latar, pencahayaan, dan komposisi boleh berubah.
 - Jangan mempertahankan pakaian asli jika tidak sesuai tema.
+Jika tidak ada gambar referensi, jangan mengarang bahwa ada identitas
+wajah tertentu yang harus dipertahankan.
 
 K. CREATIVE VARIATION DIRECTOR
 Tema yang tersedia:
