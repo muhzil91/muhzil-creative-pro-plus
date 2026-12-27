@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -66,14 +67,17 @@ fun MuhzilApp() {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
+
     val prefs = remember {
         context.getSharedPreferences("muhzil_settings", Context.MODE_PRIVATE)
     }
 
     var productName by remember { mutableStateOf("") }
+
     var apiKey by remember {
         mutableStateOf(prefs.getString("gemini_key", "") ?: "")
     }
+
     var showApiKey by remember { mutableStateOf(false) }
     var theme by remember { mutableStateOf("Casual Lifestyle") }
     var motion by remember { mutableStateOf("Natural movement") }
@@ -81,7 +85,9 @@ fun MuhzilApp() {
     var ratio by remember { mutableStateOf("9:16") }
     var imageUri by remember { mutableStateOf<Uri?>(null) }
     var result by remember { mutableStateOf("") }
-    var sections by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
+    var sections by remember {
+        mutableStateOf(emptyList<Pair<String, String>>())
+    }
     var loading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf("") }
     var showSettings by remember { mutableStateOf(false) }
@@ -125,12 +131,14 @@ fun MuhzilApp() {
                             fontSize = 27.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
+
                         Text(
                             "CREATIVE CONTEN PRO",
                             color = WhiteText,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
                         )
+
                         Text(
                             "AI Content & Prompt Generator",
                             color = MutedText,
@@ -162,9 +170,11 @@ fun MuhzilApp() {
                             prefs.edit()
                                 .putString("gemini_key", apiKey.trim())
                                 .apply()
+
                             showSettings = false
                         }
                     )
+
                     Spacer(Modifier.height(16.dp))
                 }
 
@@ -186,7 +196,12 @@ fun MuhzilApp() {
 
                 SectionTitle("02", "PILIH KONSEP KONTEN")
 
-                Text("Tema visual", color = MutedText, fontSize = 13.sp)
+                Text(
+                    "Tema visual",
+                    color = MutedText,
+                    fontSize = 13.sp
+                )
+
                 ChoiceDropdown(
                     selected = theme,
                     options = listOf(
@@ -203,7 +218,12 @@ fun MuhzilApp() {
 
                 Spacer(Modifier.height(12.dp))
 
-                Text("Gaya gerakan", color = MutedText, fontSize = 13.sp)
+                Text(
+                    "Gaya gerakan",
+                    color = MutedText,
+                    fontSize = 13.sp
+                )
+
                 ChoiceDropdown(
                     selected = motion,
                     options = listOf(
@@ -220,7 +240,12 @@ fun MuhzilApp() {
 
                 Spacer(Modifier.height(12.dp))
 
-                Text("Durasi video", color = MutedText, fontSize = 13.sp)
+                Text(
+                    "Durasi video",
+                    color = MutedText,
+                    fontSize = 13.sp
+                )
+
                 ChoiceDropdown(
                     selected = duration,
                     options = listOf(
@@ -233,7 +258,12 @@ fun MuhzilApp() {
 
                 Spacer(Modifier.height(12.dp))
 
-                Text("Rasio gambar", color = MutedText, fontSize = 13.sp)
+                Text(
+                    "Rasio gambar",
+                    color = MutedText,
+                    fontSize = 13.sp
+                )
+
                 ChoiceDropdown(
                     selected = ratio,
                     options = listOf("9:16", "16:9", "1:1"),
@@ -265,13 +295,15 @@ fun MuhzilApp() {
 
                 imageUri?.let { uri ->
                     Spacer(Modifier.height(10.dp))
+
                     AsyncImage(
                         model = uri,
                         contentDescription = "Gambar referensi",
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(210.dp)
-                        )
+                    )
+
                     TextButton(
                         onClick = { imageUri = null }
                     ) {
@@ -282,7 +314,7 @@ fun MuhzilApp() {
                 Text(
                     "Catatan: gambar referensi ini digunakan saat kamu " +
                         "mengunggahnya kembali ke Gemini untuk membuat gambar/video. " +
-                        "Aplikasi ini tidak mengirim gambar tersebut ke API.",
+                        "Aplikasi ini belum mengirim gambar tersebut ke API.",
                     color = MutedText,
                     fontSize = 11.sp
                 )
@@ -292,9 +324,11 @@ fun MuhzilApp() {
                 Button(
                     onClick = {
                         if (productName.isBlank()) {
-                            errorMessage = "Isi nama produk terlebih dahulu."
+                            errorMessage =
+                                "Isi nama produk terlebih dahulu."
                         } else if (apiKey.isBlank()) {
-                            errorMessage = "Masukkan API key Gemini di pengaturan."
+                            errorMessage =
+                                "Masukkan API key Gemini di pengaturan."
                             showSettings = true
                         } else {
                             errorMessage = ""
@@ -312,7 +346,9 @@ fun MuhzilApp() {
                                         ratio = ratio
                                     )
 
-                                    val generated = withContext(Dispatchers.IO) {
+                                    val generated = withContext(
+                                        Dispatchers.IO
+                                    ) {
                                         generateWithGemini(
                                             apiKey.trim(),
                                             prompt
@@ -328,7 +364,8 @@ fun MuhzilApp() {
                                     }
                                 } catch (e: Exception) {
                                     errorMessage =
-                                        e.message ?: "Terjadi kesalahan saat menghubungi Gemini."
+                                        e.message
+                                            ?: "Terjadi kesalahan saat menghubungi Gemini."
                                 } finally {
                                     loading = false
                                 }
@@ -354,10 +391,12 @@ fun MuhzilApp() {
 
                 if (loading) {
                     Spacer(Modifier.height(14.dp))
+
                     LinearProgressIndicator(
                         modifier = Modifier.fillMaxWidth(),
                         color = Gold
                     )
+
                     Text(
                         "Gemini sedang mengembangkan ide dan prompt...",
                         color = MutedText,
@@ -367,6 +406,7 @@ fun MuhzilApp() {
 
                 if (errorMessage.isNotBlank()) {
                     Spacer(Modifier.height(12.dp))
+
                     Text(
                         errorMessage,
                         color = Color(0xFFFF8585),
@@ -376,6 +416,7 @@ fun MuhzilApp() {
 
                 if (result.isNotBlank()) {
                     Spacer(Modifier.height(24.dp))
+
                     SectionTitle("04", "HASIL GENERATOR")
 
                     Button(
@@ -408,7 +449,9 @@ fun MuhzilApp() {
                             title = "HASIL GEMINI",
                             content = result,
                             onCopy = {
-                                clipboard.setText(AnnotatedString(result))
+                                clipboard.setText(
+                                    AnnotatedString(result)
+                                )
                             }
                         )
                     }
@@ -426,6 +469,7 @@ fun MuhzilApp() {
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold
                 )
+
                 Text(
                     "Create ideas. Build stories. Make content.",
                     color = MutedText,
@@ -448,7 +492,9 @@ fun SectionTitle(number: String, title: String) {
             fontWeight = FontWeight.ExtraBold,
             fontSize = 18.sp
         )
+
         Spacer(Modifier.width(10.dp))
+
         Text(
             title,
             color = WhiteText,
@@ -474,7 +520,11 @@ fun ChoiceDropdown(
                 contentColor = WhiteText
             )
         ) {
-            Text(selected, modifier = Modifier.weight(1f))
+            Text(
+                selected,
+                modifier = Modifier.weight(1f)
+            )
+
             Text("⌄", color = Gold)
         }
 
@@ -736,7 +786,10 @@ private fun parseSections(
 
     tags.forEach { tag ->
         val start = "[$tag]"
-        val startIndex = text.indexOf(start, ignoreCase = true)
+        val startIndex = text.indexOf(
+            start,
+            ignoreCase = true
+        )
 
         if (startIndex >= 0) {
             val contentStart = startIndex + start.length
